@@ -2580,7 +2580,7 @@ dependencies = [
 
 [[package]]
 name = "murmur"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "chrono",
  "futures-util",
@@ -2608,7 +2608,7 @@ dependencies = [
 
 [[package]]
 name = "murmur-audio"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "earshot",
  "hound",
@@ -2621,7 +2621,7 @@ dependencies = [
 
 [[package]]
 name = "murmur-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2629,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "murmur-llm"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "futures-util",
  "murmur-core",
@@ -2642,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "murmur-store"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "murmur-core",
  "rusqlite",
@@ -2654,7 +2654,7 @@ dependencies = [
 
 [[package]]
 name = "murmur-stt"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "hound",
  "murmur-audio",
