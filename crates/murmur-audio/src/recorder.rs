@@ -46,6 +46,13 @@ const STALL: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 const DIGITAL_SILENCE_RESTART_MS: u64 = if cfg!(test) { 1_000 } else { 20_000 };
 /// The UI warns about a silent microphone after this long.
 const DIGITAL_SILENCE_WARN_MS: u64 = 5_000;
+/// A channel that has sent nothing for this long is shown as not recording.
+const STALLED_WARN: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 3_000 });
+/// Microphone helpers in a row that never delivered audio before switching devices. A
+/// Bluetooth headset can get stuck after an output change: every start on it hangs and
+/// fails (`kAudioHardwareNotRunningError`) until the call ends, so retrying it alone
+/// loses the user's voice for the rest of the meeting.
+const MIC_FAILURES_BEFORE_SWITCH: u32 = 2;
 
 /// Keeps one channel's helper running for the whole recording, restarting it if it
 /// exits, and forwards its frames to the writer over one channel that outlives it.
@@ -61,7 +68,7 @@ impl Supervisor {
         channel: Channel,
         meters: Arc<Meters>,
     ) -> Result<(Self, Receiver<Vec<f32>>), AudioError> {
-        let (helper, mut frames) = HelperProcess::spawn(path, channel)?;
+        let (helper, mut frames) = HelperProcess::spawn(path, channel, false)?;
         let helper = Arc::new(Mutex::new(helper));
         let stopping = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
@@ -71,12 +78,17 @@ impl Supervisor {
                 // Restarting doesn't help a headset that is muted; once per run is enough.
                 let mut restarted_for_silence = false;
                 let mut silence = SilenceLog::default();
+                let mut failed_starts = 0;
+                let mut fallback = false;
                 loop {
                     let mut last_frame = Instant::now();
+                    let mut delivered = false;
                     loop {
                         match frames.recv_timeout(Duration::from_secs(1)) {
                             Ok(frame) => {
                                 last_frame = Instant::now();
+                                delivered = true;
+                                meters.stalled.store(false, Ordering::Relaxed);
                                 if tx.send(frame).is_err() {
                                     return;
                                 }
@@ -97,13 +109,34 @@ impl Supervisor {
                         let silent = channel == Channel::Mic
                             && !restarted_for_silence
                             && silent_ms >= DIGITAL_SILENCE_RESTART_MS;
+                        if last_frame.elapsed() >= STALLED_WARN {
+                            meters.stalled.store(true, Ordering::Relaxed);
+                        }
                         if last_frame.elapsed() >= STALL || silent {
                             tracing::warn!(?channel, silent, "capture stalled; restarting");
                             restarted_for_silence |= silent;
                             helper.lock().unwrap().stop();
                         }
                     }
-                    // The helper exited. Expected on stop; otherwise bring it back.
+                    // The helper exited. Expected on stop; otherwise bring it back, on the
+                    // other microphone when this one keeps failing to start (and back
+                    // again if that one fails too).
+                    failed_starts = if delivered { 0 } else { failed_starts + 1 };
+                    if channel == Channel::Mic
+                        && failed_starts >= MIC_FAILURES_BEFORE_SWITCH
+                        && !stopping.load(Ordering::Relaxed)
+                    {
+                        failed_starts = 0;
+                        fallback = !fallback;
+                        meters.fallback.store(fallback, Ordering::Relaxed);
+                        if fallback {
+                            tracing::warn!("the microphone isn't starting; switching to another input");
+                        } else {
+                            tracing::warn!(
+                                "the other input isn't starting either; back to the default microphone"
+                            );
+                        }
+                    }
                     loop {
                         if stopping.load(Ordering::Relaxed) {
                             return;
@@ -113,7 +146,7 @@ impl Supervisor {
                         if stopping.load(Ordering::Relaxed) {
                             return;
                         }
-                        match HelperProcess::spawn(&path, channel) {
+                        match HelperProcess::spawn(&path, channel, fallback) {
                             Ok((restarted, new_frames)) => {
                                 *helper.lock().unwrap() = restarted;
                                 frames = new_frames;
@@ -197,6 +230,10 @@ struct Meters {
     restarts: AtomicU32,
     /// How long the helper has been sending exact zeros (not counting Murmur's mute).
     digital_silence_ms: AtomicU64,
+    /// Nothing has arrived for [`STALLED_WARN`]; capture is being restarted.
+    stalled: AtomicBool,
+    /// The microphone is captured from another device than the default input.
+    fallback: AtomicBool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -223,6 +260,11 @@ pub struct RecorderStatus {
     /// The microphone sends pure digital silence: muted on the headset, or a device
     /// that isn't delivering audio. Distinct from a quiet room, which has some noise.
     pub mic_silent: bool,
+    /// The microphone stopped delivering audio and is being restarted.
+    pub mic_stalled: bool,
+    /// The default microphone kept failing to start, so another input is recorded
+    /// (the built-in one when there is one).
+    pub mic_fallback: bool,
 }
 
 /// Where speech goes for transcription.
@@ -354,6 +396,8 @@ impl Recorder {
                 .sum(),
             mic_silent: meters(Channel::Mic)
                 .is_some_and(|m| m.digital_silence_ms.load(Ordering::Relaxed) >= DIGITAL_SILENCE_WARN_MS),
+            mic_stalled: meters(Channel::Mic).is_some_and(|m| m.stalled.load(Ordering::Relaxed)),
+            mic_fallback: meters(Channel::Mic).is_some_and(|m| m.fallback.load(Ordering::Relaxed)),
         }
     }
 
@@ -687,6 +731,27 @@ mod tests {
         recorder.set_muted(Channel::Mic, true);
         thread::sleep(Duration::from_millis(300));
         assert!(!recorder.status().mic_silent, "muting in Murmur isn't a problem");
+        recorder.stop().unwrap();
+    }
+
+    #[test]
+    fn a_mic_that_never_starts_switches_to_another_input() {
+        let dir = tempfile::tempdir().unwrap();
+        // The default microphone hangs without sending anything (a stuck headset);
+        // the other input and system audio work.
+        let helper = fake_helper(
+            dir.path(),
+            r#"case "$*" in
+  "--source mic") exec sleep 60 ;;
+  *) while true; do head -c 6400 /dev/zero | tr '\0' '<' || exit 0; sleep 0.1; done ;;
+esac"#,
+        );
+        let recorder = Recorder::start(&helper, &dir.path().join("session"), None).unwrap();
+        wait_for("the stall warning", || recorder.status().mic_stalled);
+        wait_for("the other input", || {
+            let s = recorder.status();
+            s.mic_fallback && s.mic_receiving && !s.mic_stalled
+        });
         recorder.stop().unwrap();
     }
 

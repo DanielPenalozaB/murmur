@@ -22,14 +22,23 @@ pub struct HelperProcess {
 
 impl HelperProcess {
     /// Spawns the helper and returns a receiver of 100 ms PCM frames. The receiver
-    /// closes when the helper exits.
-    pub fn spawn(helper: &Path, channel: Channel) -> Result<(Self, mpsc::Receiver<Vec<f32>>), AudioError> {
+    /// closes when the helper exits. `fallback` captures the microphone from another
+    /// device than the default input (the built-in one when there is one).
+    pub fn spawn(
+        helper: &Path,
+        channel: Channel,
+        fallback: bool,
+    ) -> Result<(Self, mpsc::Receiver<Vec<f32>>), AudioError> {
         let source = match channel {
             Channel::Mic => "mic",
             Channel::System => "system",
         };
-        let mut child = Command::new(helper)
-            .args(["--source", source])
+        let mut command = Command::new(helper);
+        command.args(["--source", source]);
+        if fallback && channel == Channel::Mic {
+            command.arg("--fallback");
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

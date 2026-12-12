@@ -127,6 +127,16 @@ update's signature against `plugins.updater.pubkey`, replaces the app and relaun
 (`src/features/updates`). Release builds are signed with a stable self-signed identity so
 macOS keeps the app's permissions across updates; see [RELEASING.md](RELEASING.md).
 
+## Capture recovery
+
+Each channel's helper is restarted when it stops sending audio (10 s) or exits, and the gap
+is recorded as silence. A Bluetooth headset can get stuck after an output change: every start
+on it hangs, then fails with `kAudioHardwareNotRunningError`, until the call ends. So after
+two microphone helpers in a row that never delivered audio, the next one runs with
+`--fallback`, which records another input (the built-in microphone when there is one), and
+back again if that one fails too. The live screen says when the microphone stopped sending
+audio (`mic_stalled`) and when another input is being recorded (`mic_fallback`).
+
 ## Problem log
 
 Warnings, errors and panics are appended to `~/Library/Logs/dev.murmur.app/murmur.log`

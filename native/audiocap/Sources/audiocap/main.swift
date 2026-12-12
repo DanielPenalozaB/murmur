@@ -3,6 +3,9 @@
 //
 //   audiocap --source system   Core Audio process tap of all system output (macOS 14.4+)
 //   audiocap --source mic      default input device via AVAudioEngine
+//   audiocap --source mic --fallback
+//                              another input than the default (the built-in microphone
+//                              when there is one), for when the default one is stuck
 //   audiocap --watch-mic       prints the bundle IDs of processes using audio input,
 //                              space-separated, one line each time the set changes
 //   audiocap --permissions     prints `mic=<state> system=<state>` and exits; a state is
@@ -282,12 +285,18 @@ final class SystemCapture {
 final class MicCapture {
     /// Restarts and watchdog checks run here, never on the audio thread.
     private let queue = DispatchQueue(label: "audiocap.mic")
+    /// Capture from `otherInput()` instead of the default input.
+    private let fallback: Bool
     private var engine = AVAudioEngine()
     private var observer: NSObjectProtocol?
     private var watchdog: DispatchSourceTimer?
     private let lastBuffer = NSLock()
     private var lastBufferAt = DispatchTime.now()
     private var restarts = 0
+
+    init(fallback: Bool) {
+        self.fallback = fallback
+    }
 
     func start() {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -339,6 +348,21 @@ final class MicCapture {
     @discardableResult
     private func startEngine() -> Bool {
         let input = engine.inputNode
+        var other: (id: AudioDeviceID, name: String)?
+        if fallback {
+            other = otherInput()
+            if var id = other?.id, let unit = input.audioUnit {
+                let status = AudioUnitSetProperty(
+                    unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id,
+                    UInt32(MemoryLayout<AudioDeviceID>.size))
+                if status != noErr {
+                    log("select \(other!.name) failed (OSStatus \(status)); using the default input")
+                    other = nil
+                }
+            } else if other == nil {
+                log("no other microphone input; using the default one")
+            }
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, let writer = PCMWriter(from: format) else {
             log("no usable microphone input (\(format)); will retry")
@@ -361,7 +385,7 @@ final class MicCapture {
         lastBuffer.unlock()
         do { try engine.start() } catch { log("start microphone: \(error)") }
         // Named in the log, so a silent recording can be traced to its device.
-        let device = AVCaptureDevice.default(for: .audio)?.localizedName ?? "unknown device"
+        let device = other?.name ?? AVCaptureDevice.default(for: .audio)?.localizedName ?? "unknown device"
         log("capturing microphone at \(Int(format.sampleRate)) Hz from \(device)")
         return true
     }
@@ -382,6 +406,50 @@ final class MicCapture {
         engine = AVAudioEngine()
         startEngine()
     }
+}
+
+/// An input device other than the default one, preferring the built-in microphone.
+func otherInput() -> (id: AudioDeviceID, name: String)? {
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    func read(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
+    }
+    func hasInput(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
+    }
+    func name(_ device: AudioDeviceID) -> String {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr,
+            let name = value?.takeRetainedValue() as String?
+        else { return "device \(device)" }
+        return name
+    }
+
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+    var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return nil }
+    let current = read(system, kAudioHardwarePropertyDefaultInputDevice)
+    let inputs = devices.filter { $0 != current && hasInput($0) }
+    let builtIn = inputs.first {
+        read($0, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeBuiltIn
+    }
+    return (builtIn ?? inputs.first).map { ($0, name($0)) }
 }
 
 // MARK: - Microphone users (meeting detection)
@@ -500,7 +568,7 @@ if args.contains("--permissions") {
         capture.start()
         stop = capture.stop
     case "mic":
-        let capture = MicCapture()
+        let capture = MicCapture(fallback: args.contains("--fallback"))
         capture.start()
         stop = capture.stop
     default:

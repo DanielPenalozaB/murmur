@@ -80,6 +80,10 @@ export type RecorderStatus = {
   restarts: number;
   /** The mic sends pure digital silence: muted on the headset, or not delivering. */
   mic_silent: boolean;
+  /** The mic stopped delivering audio and is being restarted. */
+  mic_stalled: boolean;
+  /** The default mic kept failing to start, so another input (built-in) is recorded. */
+  mic_fallback: boolean;
 };
 
 export type RetranscribeEvent =
