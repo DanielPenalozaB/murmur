@@ -129,3 +129,21 @@ html.popup body {
     @apply border-l-2 border-warm pl-4 font-serif text-lg italic text-ink-soft;
   }
 }
+
+/* A toast's time left: the bar empties, and the toast closes when it's gone. */
+@keyframes toast-timer {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.toast-timer {
+  @apply pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-accent;
+  animation: toast-timer var(--toast-ms) linear forwards;
+}
+/* Pausing while the pointer is over the toast leaves time to read it or reach its buttons. */
+.toast:hover .toast-timer {
+  animation-play-state: paused;
+}

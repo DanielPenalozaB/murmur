@@ -35,6 +35,10 @@ fn provider(app: &AppHandle) -> Provider {
     app.state::<SettingsState>().0.lock().unwrap().llm.clone()
 }
 
+fn user_name(app: &AppHandle) -> String {
+    app.state::<SettingsState>().0.lock().unwrap().user_name.clone()
+}
+
 /// Segments and speaker names of a saved session, or of the recording in progress
 /// when `id` is `None` (speakers aren't known until it stops).
 fn segments(app: &AppHandle, id: Option<&str>) -> Result<(Vec<Segment>, SpeakerNames), String> {
@@ -86,7 +90,7 @@ pub async fn ask(
     }
     if let Some(text) = run(
         &app,
-        murmur_llm::ask_prompt(&segments, &names, &question),
+        murmur_llm::ask_prompt(&segments, &names, &user_name(&app), &question),
         &on_event,
     )
     .await
@@ -110,7 +114,7 @@ pub async fn generate_notes(
     if segments.is_empty() {
         return Err("this session has no transcript to write notes from".into());
     }
-    let prompt = murmur_llm::notes_prompt(&segments, &names, &user_notes);
+    let prompt = murmur_llm::notes_prompt(&segments, &names, &user_name(&app), &user_notes);
     let Some(text) = run(&app, prompt, &on_event).await else {
         return Ok(());
     };
