@@ -223,6 +223,11 @@ export type NewSession = {
   languages: string[];
 };
 
+/** "ready" also means "will work once recording starts". */
+export type ShortcutStatus = "ready" | "taken" | "off" | "invalid";
+export type CallShortcut = { keys: string; status: ShortcutStatus };
+export type CallShortcuts = { mark: CallShortcut; note: CallShortcut };
+
 export const ipc = {
   appInfo: () => invoke<AppInfo>("app_info"),
   getSettings: () => invoke<Settings>("get_settings"),
@@ -238,6 +243,7 @@ export const ipc = {
   deleteSession: (id: string) => invoke<void>("delete_session", { id }),
   deleteSessionAudio: (id: string) => invoke<void>("delete_session_audio", { id }),
   restoreSessionFile: (id: string) => invoke<void>("restore_session_file", { id }),
+  callShortcuts: () => invoke<CallShortcuts>("call_shortcuts"),
   momentCard: () => invoke<Moment | null>("moment_card"),
   dismissMomentCard: () => invoke<void>("dismiss_moment_card"),
   openMoment: () => invoke<void>("open_moment"),
@@ -331,6 +337,8 @@ export const ipc = {
     listen<number>("show-moment", (event) => handler(event.payload)),
   onMomentCard: (handler: (moment: Moment) => void) =>
     listen<Moment>("moment-card", (event) => handler(event.payload)),
+  /** Recording took (or failed to take) the call shortcuts. */
+  onCallShortcuts: (handler: () => void) => listen("call-shortcuts", () => handler()),
 };
 
 function streamChannel(onEvent: (event: StreamEvent) => void) {

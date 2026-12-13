@@ -218,3 +218,44 @@ export function dueLabel(due: string, today: Date) {
   if (days === -1) return "Yesterday";
   return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
+
+/** How many open items the New session dialog offers to bring up. */
+export const CARRY_LIMIT = 8;
+
+/** Open items to offer when starting a meeting in `folder`: those from meetings in the same
+ * notebook, newest meeting first. A notebook usually holds one recurring meeting, so the
+ * last one's open items are the ones to follow up on. */
+export function carryOverChoices(tasks: Task[], folder: string) {
+  return tasks
+    .filter((t) => !t.done && t.folder === folder)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+    .slice(0, CARRY_LIMIT);
+}
+
+/** Ticked by default: the open items of the last meeting in a notebook. In the vault root,
+ * where unrelated meetings share a folder, nothing is ticked. */
+export function preselected(choices: Task[], folder: string) {
+  if (!folder || choices.length === 0) return [];
+  const last = choices[0].sessionId;
+  return choices.filter((t) => t.sessionId === last).map((t) => t.key);
+}
+
+/** First line of the user's notes block of carried items; the notes prompt looks for it. */
+export const CARRIED_HEADING = "Open items from earlier meetings:";
+
+/** The block the chosen items start the meeting's notes with, e.g.
+ * `- Ana: send the plan (Weekly sync, Dec 10)`. Plain bullets, not tasks, so they aren't
+ * counted again in Action items. */
+export function carriedNotes(tasks: Task[]) {
+  if (tasks.length === 0) return "";
+  const lines = tasks.map((t) => {
+    const who = t.owners.length > 0 ? `${t.owners.join(" and ")}: ` : "";
+    const day = new Date(t.startedAt).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+    const due = t.due ? `, due ${t.due}` : "";
+    return `- ${who}${t.text} (${t.title}, ${day}${due})`;
+  });
+  return `${CARRIED_HEADING}\n${lines.join("\n")}\n`;
+}

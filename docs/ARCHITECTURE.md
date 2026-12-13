@@ -107,7 +107,10 @@ recording, add the other two kinds: ⌃⌥M marks the moment, ⌃⌥N opens a on
 timed to when it was pressed. Every moment is sent to the main window, which appends a
 timestamped line to the user's notes for the meeting (`- [12:04] Asked me: “…”`), so the
 notes expand it and keep it under "My notes"; the transcript and the player's timeline mark
-those lines (`momentsInNotes`).
+those lines (`momentsInNotes`). The Ready screen and the live notes card list the shortcuts
+(`CallShortcuts`), flagging one another app holds (`call_shortcuts`: while recording, whether
+Murmur took it; otherwise it's tried for a moment). While recording, the menu-bar menu also
+offers Mark moment and Quick note… with the same keys.
 
 ## Action items
 
@@ -119,6 +122,14 @@ Friday", "(due date: 5th)", "next week"), counted from the meeting's day
 name, are the user's. Ticking one rewrites that line in the session file and the index
 (`murmur_store::set_task`), refusing if the line is no longer a task. Select (or ⌘-click)
 marks several done or not done at once.
+
+The notes and Ask prompts get the names from Your name, so the model writes tasks given to
+any of them (or a spelling that sounds like one) as `Me`. The New session dialog offers the
+open tasks of earlier meetings in the chosen notebook ("Follow up on"; the last meeting's are
+ticked, except in the vault root). The ticked ones start the user's notes as plain bullets
+under "Open items from earlier meetings:", so they aren't counted as tasks again, survive a
+regeneration through "## My notes", and make the notes prompt add a `## Follow-ups` section
+saying what became of each.
 
 ## Updates
 

@@ -1,8 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
-import { Circle, Cloud, Folder, Languages, Mic, Radio, Sparkles, Speaker, X } from "lucide-react";
+import {
+  Circle,
+  Cloud,
+  Folder,
+  Languages,
+  ListChecks,
+  Mic,
+  Radio,
+  Sparkles,
+  Speaker,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type ExportFormat, ipc, type NewSession } from "../../lib/ipc";
 import { useNav } from "../../lib/nav";
+import { useTasks } from "../actions/ActionsView";
+import {
+  carriedNotes,
+  carryOverChoices,
+  dueLabel,
+  preselected,
+  type Task,
+} from "../actions/actions";
 import { flattenFolders } from "../library/folders";
 
 export const LANGUAGES = [
@@ -30,7 +49,8 @@ export function StartDialog({
   onCancel,
 }: {
   initialTitle?: string | null;
-  onStart: (session: NewSession) => void;
+  /** `notes` start the meeting's notes: the open items picked to follow up on. */
+  onStart: (session: NewSession, notes: string) => void;
   onCancel: () => void;
 }) {
   const settings = useQuery({ queryKey: ["settings"], queryFn: ipc.getSettings });
@@ -41,7 +61,10 @@ export function StartDialog({
   const [folder, setFolder] = useState<string | null>(null);
   const [format, setFormat] = useState<ExportFormat | null>(null);
   const [languages, setLanguages] = useState<string[] | null>(null);
+  // Open items picked to follow up on, per notebook; until changed, the default for it.
+  const [picked, setPicked] = useState<{ folder: string; keys: string[] } | null>(null);
   const titleInput = useRef<HTMLInputElement>(null);
+  const { tasks } = useTasks();
 
   useEffect(() => {
     titleInput.current?.select();
@@ -58,6 +81,14 @@ export function StartDialog({
         : [...chosenLanguages, code],
     );
   const local = info.data?.local ?? true;
+  const choices = carryOverChoices(tasks, chosenFolder);
+  const chosenKeys =
+    picked?.folder === chosenFolder ? picked.keys : preselected(choices, chosenFolder);
+  const toggleTask = (key: string) =>
+    setPicked({
+      folder: chosenFolder,
+      keys: chosenKeys.includes(key) ? chosenKeys.filter((k) => k !== key) : [...chosenKeys, key],
+    });
 
   return (
     <div className="fixed inset-0 z-20 flex items-center justify-center p-6">
@@ -71,12 +102,15 @@ export function StartDialog({
         className="relative flex max-h-full w-[520px] flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl"
         onSubmit={(e) => {
           e.preventDefault();
-          onStart({
-            title: title.trim() || "Meeting",
-            folder: chosenFolder,
-            format: chosenFormat,
-            languages: chosenLanguages,
-          });
+          onStart(
+            {
+              title: title.trim() || "Meeting",
+              folder: chosenFolder,
+              format: chosenFormat,
+              languages: chosenLanguages,
+            },
+            carriedNotes(choices.filter((t) => chosenKeys.includes(t.key))),
+          );
         }}
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
       >
@@ -130,6 +164,10 @@ export function StartDialog({
         </header>
 
         <div className="flex flex-col gap-6 overflow-y-auto px-7 py-6">
+          {choices.length > 0 && (
+            <FollowUps choices={choices} chosen={chosenKeys} onToggle={toggleTask} />
+          )}
+
           <section className="rounded-xl bg-sidebar p-4">
             <h3 className="flex items-center gap-2 font-serif text-lg">
               <Languages className="size-4 text-accent" /> Languages spoken
@@ -254,5 +292,71 @@ export function StartDialog({
         </footer>
       </form>
     </div>
+  );
+}
+
+/** Open items from earlier meetings in this notebook; the ticked ones start the meeting's
+ * notes, and the notes written afterwards say what became of each. */
+function FollowUps({
+  choices,
+  chosen,
+  onToggle,
+}: {
+  choices: Task[];
+  chosen: string[];
+  onToggle: (key: string) => void;
+}) {
+  const today = new Date();
+  const [all, setAll] = useState(false);
+  // Ticked items come first (the last meeting's), so they always show.
+  const shown = all ? choices : choices.slice(0, Math.max(3, chosen.length));
+  return (
+    <section className="rounded-xl bg-sidebar p-4">
+      <h3 className="flex items-center gap-2 font-serif text-lg">
+        <ListChecks className="size-4 text-accent" /> Follow up on
+        <span className="eyebrow ml-auto font-sans">
+          {chosen.length} of {choices.length}
+        </span>
+      </h3>
+      <ul className="mt-3 flex flex-col gap-1">
+        {shown.map((t) => (
+          <li key={t.key}>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface">
+              <input
+                type="checkbox"
+                className="mt-1 accent-accent"
+                checked={chosen.includes(t.key)}
+                onChange={() => onToggle(t.key)}
+              />
+              <span className="min-w-0 flex-1 text-[13px] leading-snug">
+                {t.owners.length > 0 && (
+                  <span className="font-semibold">
+                    {t.owners.map((o) => (o === "Me" ? "You" : o)).join(", ")}:{" "}
+                  </span>
+                )}
+                {t.text}
+                <span className="mt-0.5 block truncate text-[12px] text-ink-soft">
+                  {t.title}
+                  {t.due && ` · due ${dueLabel(t.due, today)}`}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {shown.length < choices.length && (
+        <button
+          type="button"
+          className="mt-1 px-2 text-[12px] text-accent hover:underline"
+          onClick={() => setAll(true)}
+        >
+          Show all {choices.length}
+        </button>
+      )}
+      <p className="mt-2 text-[12px] text-ink-soft">
+        Ticked items start your notes for this meeting, and the notes written afterwards say what
+        became of each.
+      </p>
+    </section>
   );
 }

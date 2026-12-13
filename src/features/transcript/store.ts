@@ -46,7 +46,8 @@ type TranscriptState = {
   focus: Seek | null;
   showMoment: (at: number) => void;
   /** Starts a new recording's live view and returns its run. */
-  begin: (title: string) => number;
+  /** `userNotes` starts the meeting's notes, e.g. open items carried over. */
+  begin: (title: string, userNotes?: string) => number;
   setFinishing: (finishing: boolean) => void;
   setSpeakers: (speakers: SpeakerInfo[]) => void;
   /** An event from the recording `run`; once another has started, it no longer shows. */
@@ -77,7 +78,7 @@ export const useTranscript = create<TranscriptState>((set, get) => ({
     })),
   focus: null,
   showMoment: (at) => set({ focus: { ms: at, nonce: Date.now() } }),
-  begin: (title) => {
+  begin: (title, userNotes = "") => {
     const s = get();
     const run = s.run + 1;
     set({
@@ -95,7 +96,7 @@ export const useTranscript = create<TranscriptState>((set, get) => ({
       finishing: false,
       saved: null,
       error: null,
-      userNotes: "",
+      userNotes,
       moments: [],
       focus: null,
     });

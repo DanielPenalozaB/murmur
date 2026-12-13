@@ -1,6 +1,6 @@
 // Dev-only: renders the UI in a plain browser with Tauri's IPC mocked, so screens can
 // be checked against the Stitch designs without the native app. Open the Vite URL with
-// `?preview&view=live|live-muted|live-silent|live-stalled|live-fallback|permissions|setup|empty|start|meeting|popup|popup-ended|popup-collapsed|moment|moment-marked|note|library|session|retranscribing|search|speakers|actions|settings|update`.
+// `?preview&view=live|live-muted|live-silent|live-stalled|live-fallback|live-shortcut-taken|permissions|setup|empty|start|meeting|popup|popup-ended|popup-collapsed|moment|moment-marked|note|library|session|retranscribing|search|speakers|actions|settings|update`.
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { useAsk } from "../features/assistant/store";
 import { useRetranscribe } from "../features/library/retranscribe";
@@ -370,6 +370,14 @@ export function install() {
           : [];
       case "download_models":
         return new Promise(() => {});
+      case "call_shortcuts":
+        return {
+          mark: { keys: settings.mark_shortcut, status: "ready" },
+          note: {
+            keys: settings.note_shortcut,
+            status: view === "live-shortcut-taken" ? "taken" : "ready",
+          },
+        };
       case "moment_card":
         if (view === "moment-marked") return { kind: "marked", at: 43_000, text: "" };
         return {

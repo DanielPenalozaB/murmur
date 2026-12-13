@@ -40,7 +40,7 @@ const MAX_GAP_MS: u64 = 500;
 /// Wait between attempts to restart a helper that exited.
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 /// A helper that is running but has sent nothing for this long is restarted.
-const STALL: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
+const STALL: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 10 });
 /// A real microphone always picks up some noise. Exact zeros this long mean the
 /// device is muted in hardware or capture broke; the helper is restarted once per run.
 const DIGITAL_SILENCE_RESTART_MS: u64 = if cfg!(test) { 1_000 } else { 20_000 };

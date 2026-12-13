@@ -5,6 +5,7 @@ import {
   momentsInNotes,
   shortcutFromEvent,
   shortcutLabel,
+  shortcutProblem,
 } from "./moments";
 
 describe("moment lines", () => {
@@ -70,5 +71,16 @@ describe("shortcuts", () => {
     expect(shortcutLabel("control+option+n")).toBe("⌃⌥N");
     expect(shortcutLabel("Shift+Cmd+5")).toBe("⇧⌘5");
     expect(shortcutLabel("")).toBe("Off");
+  });
+});
+
+describe("shortcutProblem", () => {
+  it("flags a shortcut another app holds or one that can't be used", () => {
+    expect(shortcutProblem({ keys: "Ctrl+Alt+N", status: "taken" })).toBe(
+      "⌃⌥N is used by another app",
+    );
+    expect(shortcutProblem({ keys: "Hyper+?", status: "invalid" })).toMatch(/isn't a shortcut/);
+    expect(shortcutProblem({ keys: "Ctrl+Alt+M", status: "ready" })).toBeNull();
+    expect(shortcutProblem({ keys: "", status: "off" })).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { ipc, type RecorderStatus } from "../../lib/ipc";
 import { folderCrumbs, useNav, useUi } from "../../lib/nav";
 import { AskPanel } from "../assistant/AskPanel";
 import { useNotes } from "../assistant/store";
+import { CallShortcuts } from "../moments/CallShortcuts";
 import { formatTimestamp } from "../transcript/group";
 import { useTranscript } from "../transcript/store";
 import { type Seek, TranscriptTurns } from "../transcript/TranscriptTurns";
@@ -85,6 +86,7 @@ function MyNotesCard() {
         value={userNotes}
         onChange={(e) => setUserNotes(e.target.value)}
       />
+      <CallShortcuts className="mt-3 border-t border-line pt-3" />
     </section>
   );
 }
@@ -110,6 +112,7 @@ function EmptyState({ onStart, busy }: { onStart: () => void; busy: boolean }) {
       >
         <Circle className="size-3.5 fill-current" /> Start recording
       </button>
+      <CallShortcuts className="mt-4" centered />
     </div>
   );
 }
@@ -372,9 +375,9 @@ export function LiveView() {
         <StartDialog
           initialTitle={startTitle}
           onCancel={() => setStartOpen(false)}
-          onStart={(session) => {
+          onStart={(session, notes) => {
             setStartOpen(false);
-            start(session);
+            start(session, notes);
           }}
         />
       )}
