@@ -1,6 +1,6 @@
 // Dev-only: renders the UI in a plain browser with Tauri's IPC mocked, so screens can
 // be checked against the Stitch designs without the native app. Open the Vite URL with
-// `?preview&view=live|live-muted|live-silent|permissions|setup|empty|start|meeting|popup|popup-ended|popup-collapsed|moment|moment-marked|note|library|session|retranscribing|search|speakers|actions|settings|update`.
+// `?preview&view=live|live-muted|live-silent|live-stalled|live-fallback|permissions|setup|empty|start|meeting|popup|popup-ended|popup-collapsed|moment|moment-marked|note|library|session|retranscribing|search|speakers|actions|settings|update`.
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { useAsk } from "../features/assistant/store";
 import { useRetranscribe } from "../features/library/retranscribe";
@@ -248,7 +248,7 @@ export function install() {
   }
   setAudioSource(() => audio);
   const view = params.get("view") ?? "live";
-  const recording = view === "live" || view === "live-muted" || view === "live-silent";
+  const recording = view.startsWith("live");
   let micMuted = view === "live-muted";
   // "start" shows the New session dialog; "empty" the idle Live screen.
   if (view === "start") useUi.setState({ startOpen: true });
@@ -404,6 +404,8 @@ export function install() {
               mic_muted: micMuted,
               restarts: view === "live-silent" ? 1 : 0,
               mic_silent: view === "live-silent" && !micMuted,
+              mic_stalled: view === "live-stalled",
+              mic_fallback: view === "live-fallback",
             }
           : null;
       case "list_models":

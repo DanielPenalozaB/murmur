@@ -149,6 +149,16 @@ export function LiveView() {
     if (!status.system_receiving) silent.push("system audio");
   }
 
+  const micProblem = !status
+    ? null
+    : status.mic_stalled
+      ? "Your microphone stopped sending audio, so what you say isn't being recorded. Murmur keeps restarting it and switches to another input if it doesn't come back; reconnecting the headset or picking another input in System Settings → Sound → Input also helps."
+      : status.mic_fallback
+        ? "Your microphone kept failing to start, so Murmur is recording you from another input (the Mac's built-in microphone when there is one)."
+        : status.mic_silent
+          ? "Your microphone is sending pure silence, so nothing you say is captured. It may be muted on the headset itself, or macOS is using another input — check System Settings → Sound → Input."
+          : null;
+
   const people = ["Me", ...(t.speakers.length > 0 ? t.speakers.map((s) => s.name) : ["Them"])];
   const title = recording || hasContent ? t.title : "Live";
   // The notebook belongs to a recording; before one starts, Live isn't in any.
@@ -217,12 +227,12 @@ export function LiveView() {
 
       <PermissionNotice />
 
-      {(error || silent.length > 0 || status?.mic_silent) && (
+      {(error || silent.length > 0 || micProblem) && (
         <div className="mx-8 mb-3 rounded-lg bg-accent-soft px-4 py-2.5 text-[13px] text-on-accent-soft">
           {error ??
             (silent.length > 0
               ? `No ${silent.join(" or ")} received yet. Check System Settings → Privacy & Security (Microphone / Screen & System Audio Recording) and allow your terminal or Murmur.`
-              : "Your microphone is sending pure silence, so nothing you say is captured. It may be muted on the headset itself, or macOS is using another input — check System Settings → Sound → Input.")}
+              : micProblem)}
         </div>
       )}
 
