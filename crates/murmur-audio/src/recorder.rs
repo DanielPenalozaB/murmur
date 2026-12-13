@@ -697,8 +697,10 @@ mod tests {
         path
     }
 
+    /// Only a ceiling: CI runners can be several times slower than a laptop, and
+    /// switching inputs alone takes two stalls and two restart delays.
     fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !done() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             thread::sleep(Duration::from_millis(100));
