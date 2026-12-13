@@ -103,14 +103,36 @@ When the transcript makes clear who a numbered speaker is (someone calls on a pe
 speaker answers, or they introduce themselves), use the name with the label, like \"Priya (Speaker 5)\". \
 Speaker labels can be wrong for a line or two, so go by what most of their lines show.";
 
+/// Who the user is, from the "Your name" setting ("Full Name, Nickname, …"), so work handed to
+/// them by name is written as theirs. Speech-to-text spells a name the way it was pronounced
+/// ("Kate", "Cate"), so the model is told to count close spellings too.
+fn about_user(user_name: &str) -> String {
+    let names: Vec<&str> = user_name
+        .split(',')
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    format!(
+        " The user is called {}; other people may use any of these, their first name, or a \
+spelling or nickname that sounds like them. Treat those as \"Me\", unless a different person \
+on the call clearly has the same name.",
+        quoted.join(" or ")
+    )
+}
+
 /// A question asked during or after the meeting ("/btw …").
-pub fn ask_prompt(segments: &[Segment], names: &SpeakerNames, question: &str) -> Prompt {
+pub fn ask_prompt(segments: &[Segment], names: &SpeakerNames, user_name: &str, question: &str) -> Prompt {
     Prompt {
         system: format!(
-            "You answer questions about a meeting, often while it is still in progress. {SPEAKERS} \
+            "You answer questions about a meeting, often while it is still in progress. {SPEAKERS}{} \
 Use only the transcript. Cite the timestamps you rely on, like [12:04]. Be brief: one or two \
 sentences or a few bullets. Answer in the language of the question. If the transcript doesn't \
-cover it, say so plainly."
+cover it, say so plainly.",
+            about_user(user_name)
         ),
         transcript: render_transcript(segments, names),
         instruction: format!("Question: {}", question.trim()),
@@ -120,7 +142,7 @@ cover it, say so plainly."
 
 /// Post-meeting notes. `user_notes` are what the user typed during the meeting; every
 /// point in them must be covered.
-pub fn notes_prompt(segments: &[Segment], names: &SpeakerNames, user_notes: &str) -> Prompt {
+pub fn notes_prompt(segments: &[Segment], names: &SpeakerNames, user_name: &str, user_notes: &str) -> Prompt {
     let instruction = if user_notes.trim().is_empty() {
         "Write the notes for this meeting.".to_string()
     } else {
@@ -132,16 +154,18 @@ every point in them is covered and expanded with what was said:\n<user_notes>\n{
     };
     Prompt {
         system: format!(
-            "You write meeting notes from a transcript. {SPEAKERS}\n\n\
+            "You write meeting notes from a transcript. {SPEAKERS}{}\n\n\
 Output Markdown with these sections. Leave a section out entirely when there is nothing for it; \
 never write \"none\" or similar:\n\
 ## Summary\n3 to 6 bullets with the main points.\n\
 ## Decisions\nWhat was agreed.\n\
-## Action items\n`- [ ] Who: task (due date if one was mentioned)`.\n\
+## Action items\n`- [ ] Who: task (due date if one was mentioned)`, with `Me` as the owner of the \
+user's tasks.\n\
 ## Open questions\n\n\
 End each bullet with the timestamp it comes from, like [12:04]. Be specific (names, numbers, \
 dates). Never invent anything that isn't in the transcript. Write in the language most of the \
-meeting was held in. Output only the notes, with no preamble."
+meeting was held in. Output only the notes, with no preamble.",
+            about_user(user_name)
         ),
         transcript: render_transcript(segments, names),
         instruction,
@@ -201,8 +225,8 @@ mod tests {
     fn transcript_prefix_is_stable_as_it_grows() {
         let first = [seg(1_000, Channel::Mic, "a")];
         let later = [seg(1_000, Channel::Mic, "a"), seg(2_000, Channel::System, "b")];
-        let a = ask_prompt(&first, &SpeakerNames::new(), "q1");
-        let b = ask_prompt(&later, &SpeakerNames::new(), "q2");
+        let a = ask_prompt(&first, &SpeakerNames::new(), "", "q1");
+        let b = ask_prompt(&later, &SpeakerNames::new(), "", "q2");
         assert_eq!(a.system, b.system);
         assert!(
             b.transcript_block()
@@ -214,14 +238,27 @@ mod tests {
     fn notes_prompt_includes_user_notes_only_when_present() {
         let segments = [seg(1_000, Channel::Mic, "a")];
         assert!(
-            !notes_prompt(&segments, &SpeakerNames::new(), "  ")
+            !notes_prompt(&segments, &SpeakerNames::new(), "", "  ")
                 .instruction
                 .contains("user_notes")
         );
         assert!(
-            notes_prompt(&segments, &SpeakerNames::new(), "ship friday")
+            notes_prompt(&segments, &SpeakerNames::new(), "", "ship friday")
                 .instruction
                 .contains("ship friday")
+        );
+    }
+
+    #[test]
+    fn notes_prompt_names_the_user_when_known() {
+        let segments = [seg(1_000, Channel::Mic, "a")];
+        let none = notes_prompt(&segments, &SpeakerNames::new(), " , ", "");
+        assert!(!none.system.contains("The user is called"));
+        let named = notes_prompt(&segments, &SpeakerNames::new(), "Sam Rivera, Sammy", "");
+        assert!(
+            named
+                .system
+                .contains("The user is called \"Sam Rivera\" or \"Sammy\";")
         );
     }
 }
