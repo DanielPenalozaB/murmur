@@ -132,6 +132,7 @@ pub fn run() {
             meeting::collapse_meeting_popup,
             meeting::record_meeting,
             meeting::stop_meeting,
+            moments::call_shortcuts,
             moments::moment_card,
             moments::dismiss_moment_card,
             moments::open_moment,

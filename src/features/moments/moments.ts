@@ -1,4 +1,4 @@
-import type { Moment, MomentKind } from "../../lib/ipc";
+import type { CallShortcut, Moment, MomentKind } from "../../lib/ipc";
 import { formatTimestamp } from "../transcript/group";
 
 /** How each moment reads in the user's notes; `momentsInNotes` reads them back. */
@@ -84,4 +84,12 @@ export function shortcutLabel(shortcut: string) {
       return mod ? mod[2] : part.toUpperCase();
     })
     .join("");
+}
+
+/** What's wrong with a shortcut, or null when it works. */
+export function shortcutProblem({ keys, status }: CallShortcut) {
+  const label = shortcutLabel(keys);
+  if (status === "taken") return `${label} is used by another app`;
+  if (status === "invalid") return `“${keys}” isn't a shortcut Murmur can use`;
+  return null;
 }

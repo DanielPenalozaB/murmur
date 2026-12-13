@@ -107,7 +107,10 @@ recording, add the other two kinds: ⌃⌥M marks the moment, ⌃⌥N opens a on
 timed to when it was pressed. Every moment is sent to the main window, which appends a
 timestamped line to the user's notes for the meeting (`- [12:04] Asked me: “…”`), so the
 notes expand it and keep it under "My notes"; the transcript and the player's timeline mark
-those lines (`momentsInNotes`).
+those lines (`momentsInNotes`). The Ready screen and the live notes card list the shortcuts
+(`CallShortcuts`), flagging one another app holds (`call_shortcuts`: while recording, whether
+Murmur took it; otherwise it's tried for a moment). While recording, the menu-bar menu also
+offers Mark moment and Quick note… with the same keys.
 
 ## Action items
 

@@ -96,9 +96,70 @@ pub fn arm(app: &AppHandle) {
         };
         match app.global_shortcut().register(shortcut) {
             Ok(()) => *slot.lock().unwrap() = Some(shortcut),
-            // Another app holds it; the rest still works.
+            // Another app holds it; the rest still works, and the live screen says so.
             Err(e) => tracing::warn!("couldn't take the shortcut {text}: {e}"),
         }
+    }
+    let _ = app.emit("call-shortcuts", ());
+}
+
+/// Whether a call shortcut can be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShortcutStatus {
+    /// Works (or will, once recording starts).
+    Ready,
+    /// Another app holds it.
+    Taken,
+    /// None set in Settings.
+    Off,
+    /// Settings holds something that isn't a shortcut.
+    Invalid,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CallShortcut {
+    /// As written in Settings, e.g. "Ctrl+Alt+M".
+    pub keys: String,
+    pub status: ShortcutStatus,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CallShortcuts {
+    pub mark: CallShortcut,
+    pub note: CallShortcut,
+}
+
+/// The shortcuts from Settings and whether each works. While recording that's whether
+/// Murmur holds it; otherwise it's tried for a moment, so the user learns about a clash
+/// before the call rather than during it.
+#[tauri::command]
+pub fn call_shortcuts(app: AppHandle) -> CallShortcuts {
+    let settings = app.state::<SettingsState>().0.lock().unwrap().clone();
+    let state = app.state::<MomentsState>();
+    let recording = crate::recording::is_recording(&app);
+    let check = |text: &str, slot: &Mutex<Option<Shortcut>>| {
+        let status = match parse_shortcut(text) {
+            Err(_) => ShortcutStatus::Invalid,
+            Ok(None) => ShortcutStatus::Off,
+            Ok(Some(shortcut)) if *slot.lock().unwrap() == Some(shortcut) => ShortcutStatus::Ready,
+            Ok(Some(_)) if recording => ShortcutStatus::Taken,
+            Ok(Some(shortcut)) => match app.global_shortcut().register(shortcut) {
+                Ok(()) => {
+                    let _ = app.global_shortcut().unregister(shortcut);
+                    ShortcutStatus::Ready
+                }
+                Err(_) => ShortcutStatus::Taken,
+            },
+        };
+        CallShortcut {
+            keys: text.trim().to_string(),
+            status,
+        }
+    };
+    CallShortcuts {
+        mark: check(&settings.mark_shortcut, &state.mark),
+        note: check(&settings.note_shortcut, &state.note),
     }
 }
 
@@ -163,7 +224,8 @@ pub fn heard(app: &AppHandle, segment: &Segment, settings: &Settings) {
     }
 }
 
-fn mark(app: &AppHandle) {
+/// Marks the current moment (the shortcut, or the menu-bar menu).
+pub fn mark(app: &AppHandle) {
     let Some(at) = crate::recording::elapsed_ms(app) else {
         return;
     };
@@ -178,7 +240,8 @@ fn mark(app: &AppHandle) {
     }
 }
 
-fn open_note(app: &AppHandle) {
+/// Opens the quick-note box (the shortcut, or the menu-bar menu).
+pub fn open_note(app: &AppHandle) {
     let Some(at) = crate::recording::elapsed_ms(app) else {
         return;
     };

@@ -7,7 +7,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
-use crate::{models, recording};
+use crate::settings::SettingsState;
+use crate::{models, moments, recording};
 
 /// What the menu offers; it's rebuilt only when this changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,14 +47,16 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 
     let app = app.clone();
     thread::spawn(move || {
-        let mut shown = (Mode::Idle, None::<String>);
+        let mut shown = (Mode::Idle, None::<String>, shortcuts(&app));
         loop {
             thread::sleep(Duration::from_millis(500));
             let (mode, status) = Mode::of(&app);
             let title = status.as_ref().map(title);
-            if (mode, title.clone()) != shown {
-                update(&app, &tray, mode, title.as_deref(), mode != shown.0);
-                shown = (mode, title);
+            let keys = shortcuts(&app);
+            if (mode, title.clone(), keys.clone()) != shown {
+                let rebuild = mode != shown.0 || keys != shown.2;
+                update(&app, &tray, mode, title.as_deref(), rebuild);
+                shown = (mode, title, keys);
             }
         }
     });
@@ -70,6 +73,13 @@ fn update(app: &AppHandle, tray: &TrayIcon, mode: Mode, title: Option<&str>, reb
             Err(e) => tracing::warn!("tray menu: {e}"),
         }
     }
+}
+
+/// The call shortcuts from Settings, shown next to their menu items.
+fn shortcuts(app: &AppHandle) -> (String, String) {
+    let state = app.state::<SettingsState>();
+    let settings = state.0.lock().unwrap();
+    (settings.mark_shortcut.clone(), settings.note_shortcut.clone())
 }
 
 fn menu(app: &AppHandle, mode: Mode) -> tauri::Result<Menu<Wry>> {
@@ -96,6 +106,20 @@ fn menu(app: &AppHandle, mode: Mode) -> tauri::Result<Menu<Wry>> {
                 if muted { "Turn mic on" } else { "Turn mic off" },
             )?)?;
             menu.append(&item("stop", "Stop recording")?)?;
+            // The same as the call shortcuts, for when one doesn't fire or is forgotten.
+            menu.append(&PredefinedMenuItem::separator(app)?)?;
+            let (mark, note) = shortcuts(app);
+            for (id, text, keys) in [("mark", "Mark moment", mark), ("note", "Quick note…", note)] {
+                let keys = keys.trim();
+                let with_keys = (!keys.is_empty())
+                    .then(|| MenuItem::with_id(app, id, text, true, Some(keys)).ok())
+                    .flatten();
+                // A shortcut the menu can't display still leaves the item.
+                menu.append(&match with_keys {
+                    Some(entry) => entry,
+                    None => item(id, text)?,
+                })?;
+            }
         }
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -121,6 +145,8 @@ fn on_menu(app: &AppHandle, id: &str) {
         "pause" | "resume" | "mic-off" | "mic-on" | "stop" => {
             let _ = app.emit_to("main", "tray", id);
         }
+        "mark" => moments::mark(app),
+        "note" => moments::open_note(app),
         _ => {}
     }
 }
