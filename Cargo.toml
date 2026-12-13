@@ -7,7 +7,7 @@ version = "0.5.0"
 edition = "2024"
 license-file = "LICENSE.md"
 repository = "https://github.com/DanielPenalozaB/murmur"
-rust-version = "1.90"
+rust-version = "1.92"
 
 [workspace.dependencies]
 murmur-core = { path = "crates/murmur-core" }

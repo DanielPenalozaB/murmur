@@ -38,8 +38,7 @@ impl Mode {
 /// recording.
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let tray = TrayIconBuilder::with_id("murmur")
-        .icon(icon())
-        .icon_as_template(true)
+        .icon_templated(icon())
         .tooltip("Murmur")
         .menu(&menu(app, Mode::Idle)?)
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
