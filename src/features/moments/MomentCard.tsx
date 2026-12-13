@@ -1,5 +1,5 @@
 import { AtSign, Bookmark, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { LogoMark } from "../../components/ui";
 import { ipc, type Moment } from "../../lib/ipc";
 import { formatTimestamp } from "../transcript/group";
@@ -21,34 +21,41 @@ export function MomentCard() {
     };
   }, []);
 
-  // Each new moment restarts the timer.
-  useEffect(() => {
-    if (!moment) return;
-    const ms = moment.kind === "marked" ? SHOWN_MS.marked : SHOWN_MS.mention;
-    const timer = setTimeout(() => void ipc.dismissMomentCard(), ms);
-    return () => clearTimeout(timer);
-  }, [moment]);
-
   if (!moment) return null;
   const at = formatTimestamp(moment.at);
+  // The bar along the bottom is the timer: it pauses while hovered and closes the card when
+  // it runs out. Keyed by the moment so each new one starts it over.
+  const timer = (
+    <span
+      key={`${moment.kind}-${moment.at}-${moment.text}`}
+      className="toast-timer"
+      style={
+        {
+          "--toast-ms": `${SHOWN_MS[moment.kind === "marked" ? "marked" : "mention"]}ms`,
+        } as CSSProperties
+      }
+      onAnimationEnd={() => void ipc.dismissMomentCard()}
+    />
+  );
 
   if (moment.kind === "marked") {
     return (
       // The window is sized to this (MARK_SIZE in src-tauri/src/moments.rs).
-      <div className="flex h-screen items-center gap-2.5 rounded-xl bg-surface px-3 text-ink ring-1 ring-line ring-inset">
+      <div className="toast relative flex h-screen items-center gap-2.5 overflow-hidden rounded-xl bg-surface px-3 text-ink ring-1 ring-line ring-inset">
         <span className="rounded-lg bg-accent-soft p-1.5 text-on-accent-soft">
           <Bookmark className="size-4" />
         </span>
         <p className="text-[13px] font-semibold">
           Moment marked <span className="font-normal text-ink-soft">at {at}</span>
         </p>
+        {timer}
       </div>
     );
   }
 
   return (
     // The window is sized to this card (see CARD_SIZE in src-tauri/src/moments.rs).
-    <div className="flex h-screen items-center gap-3 rounded-xl bg-surface pr-2 pl-3 text-ink ring-1 ring-line ring-inset">
+    <div className="toast relative flex h-screen items-center gap-3 overflow-hidden rounded-xl bg-surface pr-2 pl-3 text-ink ring-1 ring-line ring-inset">
       <LogoMark size="sm" />
       <button
         type="button"
@@ -71,6 +78,7 @@ export function MomentCard() {
       >
         <X className="size-3.5" />
       </button>
+      {timer}
     </div>
   );
 }
