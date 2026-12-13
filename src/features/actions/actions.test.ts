@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { TaskNotes } from "../../lib/ipc";
 import {
+  CARRIED_HEADING,
+  carriedNotes,
+  carryOverChoices,
   collectTasks,
   dueLabel,
   groupOf,
   isMine,
   isoDay,
   parseDue,
+  preselected,
   readTask,
   splitOwners,
   timestampOf,
@@ -148,5 +152,49 @@ describe("grouping", () => {
     expect(dueLabel("2026-10-30", today)).toBe("Today");
     expect(dueLabel("2026-10-31", today)).toBe("Tomorrow");
     expect(dueLabel("2026-10-29", today)).toBe("Yesterday");
+  });
+});
+
+describe("carrying open items over", () => {
+  const notes = (id: string, folder: string, day: number, text: string): TaskNotes => ({
+    id,
+    title: `Sync ${day}`,
+    folder,
+    started_at: new Date(2026, 9, day, 10).toISOString(),
+    duration_ms: 1,
+    format: "markdown",
+    file_path: "",
+    has_audio: false,
+    file_missing: false,
+    notes: `## Action items\n${text}`,
+  });
+  const tasks = collectTasks(
+    [
+      notes("old", "Team", 20, "- [ ] Ana: send the plan (Friday)\n- [x] Me: book the room"),
+      notes("new", "Team", 27, "- [ ] Me: review the doc"),
+      notes("other", "", 28, "- [ ] Bo: call the vendor"),
+    ],
+    "",
+  );
+
+  it("offers the notebook's open items, newest meeting first", () => {
+    const choices = carryOverChoices(tasks, "Team");
+    expect(choices.map((t) => t.text)).toEqual(["review the doc", "send the plan"]);
+    expect(carryOverChoices(tasks, "").map((t) => t.text)).toEqual(["call the vendor"]);
+  });
+
+  it("ticks the last meeting's items, but nothing in the vault root", () => {
+    expect(preselected(carryOverChoices(tasks, "Team"), "Team")).toEqual(["new:1"]);
+    expect(preselected(carryOverChoices(tasks, ""), "")).toEqual([]);
+  });
+
+  it("writes them as plain bullets with where they came from", () => {
+    const block = carriedNotes(carryOverChoices(tasks, "Team"));
+    const lines = block.trim().split("\n");
+    expect(lines[0]).toBe(CARRIED_HEADING);
+    expect(lines[1]).toMatch(/^- Me: review the doc \(Sync 27, .+\)$/);
+    expect(lines[2]).toMatch(/^- Ana: send the plan \(Sync 20, .+, due 2026-10-23\)$/);
+    expect(collectTasks([{ ...notes("n", "", 1, ""), notes: block }], "")).toEqual([]);
+    expect(carriedNotes([])).toBe("");
   });
 });

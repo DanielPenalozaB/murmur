@@ -120,6 +120,14 @@ name, are the user's. Ticking one rewrites that line in the session file and the
 (`murmur_store::set_task`), refusing if the line is no longer a task. Select (or ⌘-click)
 marks several done or not done at once.
 
+The notes and Ask prompts get the names from Your name, so the model writes tasks given to
+any of them (or a spelling that sounds like one) as `Me`. The New session dialog offers the
+open tasks of earlier meetings in the chosen notebook ("Follow up on"; the last meeting's are
+ticked, except in the vault root). The ticked ones start the user's notes as plain bullets
+under "Open items from earlier meetings:", so they aren't counted as tasks again, survive a
+regeneration through "## My notes", and make the notes prompt add a `## Follow-ups` section
+saying what became of each.
+
 ## Updates
 
 The Tauri updater plugin reads `latest.json` from the latest GitHub release, checks the

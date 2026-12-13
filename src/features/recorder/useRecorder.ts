@@ -27,8 +27,8 @@ export function useRecorder() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: STATUS_KEY });
 
   const start = useMutation({
-    mutationFn: (session: NewSession) => {
-      const run = transcript.begin(session.title);
+    mutationFn: ({ session, notes }: { session: NewSession; notes: string }) => {
+      const run = transcript.begin(session.title, notes);
       useAsk.getState().clear("live");
       return ipc.startRecording(session, (event) => {
         // A meeting can finish saving after the next one started; it stays out of that view.
@@ -62,7 +62,8 @@ export function useRecorder() {
   const error = start.error ?? pause.error ?? mute.error ?? stop.error;
   return {
     status: status.data ?? null,
-    start: (session: NewSession) => start.mutate(session),
+    /** `notes` start the user's notes for the meeting (open items carried over). */
+    start: (session: NewSession, notes = "") => start.mutate({ session, notes }),
     togglePause: () => status.data && pause.mutate(!status.data.paused),
     toggleMic: () => status.data && mute.mutate(!status.data.mic_muted),
     setPaused: (paused: boolean) => pause.mutate(paused),

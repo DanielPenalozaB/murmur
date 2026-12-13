@@ -140,6 +140,16 @@ cover it, say so plainly.",
     }
 }
 
+/// How the New session dialog heads the open items it carries into the user's notes
+/// (`CARRIED_HEADING` in src/features/actions/actions.ts).
+const CARRIED_HEADING: &str = "Open items from earlier meetings:";
+
+const FOLLOW_UPS: &str = "\n\nThe list under \"Open items from earlier meetings\" is not from this \
+meeting: it is what was still open from earlier ones. Don't treat it as said here. Add a \
+`## Follow-ups` section after Decisions with one bullet per item: what was said about it (done, \
+progress, blocked, new date) with its timestamp, or \"Not discussed\". Put an item under Action \
+items again only if this meeting gave it a new owner or date.";
+
 /// Post-meeting notes. `user_notes` are what the user typed during the meeting; every
 /// point in them must be covered.
 pub fn notes_prompt(segments: &[Segment], names: &SpeakerNames, user_name: &str, user_notes: &str) -> Prompt {
@@ -148,8 +158,13 @@ pub fn notes_prompt(segments: &[Segment], names: &SpeakerNames, user_name: &str,
     } else {
         format!(
             "Write the notes for this meeting. The user jotted these during the meeting; make sure \
-every point in them is covered and expanded with what was said:\n<user_notes>\n{}\n</user_notes>",
-            user_notes.trim()
+every point in them is covered and expanded with what was said:\n<user_notes>\n{}\n</user_notes>{}",
+            user_notes.trim(),
+            if user_notes.contains(CARRIED_HEADING) {
+                FOLLOW_UPS
+            } else {
+                ""
+            }
         )
     };
     Prompt {
@@ -247,6 +262,20 @@ mod tests {
                 .instruction
                 .contains("ship friday")
         );
+    }
+
+    #[test]
+    fn notes_prompt_follows_up_on_carried_items_only_when_there_are_some() {
+        let segments = [seg(1_000, Channel::Mic, "a")];
+        let plain = notes_prompt(&segments, &SpeakerNames::new(), "", "ship friday");
+        assert!(!plain.instruction.contains("## Follow-ups"));
+        let carried = notes_prompt(
+            &segments,
+            &SpeakerNames::new(),
+            "",
+            "Open items from earlier meetings:\n- Ana: send the plan (Sync, Oct 20)\n",
+        );
+        assert!(carried.instruction.contains("## Follow-ups"));
     }
 
     #[test]

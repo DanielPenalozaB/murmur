@@ -372,9 +372,9 @@ export function LiveView() {
         <StartDialog
           initialTitle={startTitle}
           onCancel={() => setStartOpen(false)}
-          onStart={(session) => {
+          onStart={(session, notes) => {
             setStartOpen(false);
-            start(session);
+            start(session, notes);
           }}
         />
       )}
