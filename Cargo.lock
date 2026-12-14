@@ -2452,7 +2452,6 @@ name = "murmur-core"
 version = "0.5.0"
 dependencies = [
  "serde",
- "thiserror 2.0.21",
 ]
 
 [[package]]
