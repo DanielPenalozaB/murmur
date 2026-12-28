@@ -16,8 +16,7 @@ export type ModelInfo = { id: string; label: string };
 /** A speech or speaker model still to download. */
 export type MissingModel = { label: string; bytes: number };
 export type DownloadEvent =
-  | { kind: "progress"; label: string; done: number; total: number }
-  | { kind: "finished" };
+  { kind: "progress"; label: string; done: number; total: number } | { kind: "finished" };
 export type ApiKeys = { anthropic: boolean; gemini: boolean };
 
 export type StreamEvent =
